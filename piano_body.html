@@ -74,7 +74,9 @@ main { max-width: 1300px; margin: 0 auto; padding: 14px 16px 30px; }
 .kbd .key { cursor: pointer; }
 .history { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; font-size: 12px; color: var(--moss); }
 .history .h-label { font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--sage); margin-right: 4px; }
-.history .chip { font-family: var(--font-display); font-size: 15px; padding: 3px 10px; border: 1px solid var(--wheat); color: var(--bark); background: #fff; }
+.history .chip { font-family: var(--font-display); font-size: 15px; line-height: normal; padding: 3px 10px; border: 1px solid var(--wheat); border-radius: 0; color: var(--bark); background: #fff; cursor: pointer; }
+.history .chip:hover { border-color: var(--sage); }
+.history .chip:active { background: var(--linen); }
 .a-actions { margin-top: auto; align-self: flex-end; padding-top: 6px; }
 .a-actions .btn { padding: 7px 14px; font-size: 10px; }
 .a-actions .btn:disabled { opacity: 0.45; cursor: default; }
@@ -591,15 +593,20 @@ main { max-width: 1300px; margin: 0 auto; padding: 14px 16px 30px; }
       const a = snap.a; renderStaff(snap.midis, a);
       if (pressedNow && a.kind === "chord" && a.midis.length >= 3) {   // a chord the moment it is played (not as notes are let go)
         const label = a.chords[0].label;
-        if (!historyList.length || historyList[historyList.length - 1].label !== label) { historyList.push({ label, c: a.chords[0] }); if (historyList.length > 12) historyList.shift(); drawHistory(); }
+        const last = historyList[historyList.length - 1], midis = snap.midis.slice();   // the notes as played, so the chip can play them back
+        if (!last || last.label !== label) { historyList.push({ label, c: a.chords[0], midis }); if (historyList.length > 12) historyList.shift(); drawHistory(); }
+        else last.midis = midis;   // the same chord again (a note doubled, another octave): the chip plays what was played last
       }
     } else renderStaff([], null);
     pressedNow = false;
   }
   function drawHistory() {
     const h = $("history"); h.hidden = !historyList.length;
-    h.innerHTML = '<span class="h-label">Chords you played</span>' + historyList.map((h) => `<span class="chip">${h.label}${center.pc === null ? "" : `<span class="rn">${numeral(h.c)}</span>`}</span>`).join("");
+    h.innerHTML = '<span class="h-label">Chords you played</span>' + historyList.map((h, i) => `<button type="button" class="chip" data-i="${i}" title="Click to hear this chord">${h.label}${center.pc === null ? "" : `<span class="rn">${numeral(h.c)}</span>`}</button>`).join("");
   }
+  $("history").addEventListener("click", (e) => {   // a chip plays its chord back
+    const chip = e.target.closest(".chip"); if (chip && historyList[+chip.dataset.i]) auditionItem(historyList[+chip.dataset.i]);
+  });
 
   // ================= the progression =================
   // Chords are added from the "Playing now / Last played" readout, exactly as played (the same notes, in the same octaves). The loop plays them in order,
@@ -675,10 +682,12 @@ main { max-width: 1300px; margin: 0 auto; padding: 14px 16px 30px; }
     $("prog-play").textContent = progPlay ? "Stop" : "Play loop"; $("prog-play").disabled = !prog.length;
     $("prog-undo").disabled = !prog.length; $("prog-clear").disabled = !prog.length;
   }
-  function auditionItem(item) {   // a click on a chord of the progression plays it once
+  let auditionTimer = null;
+  function auditionItem(item) {   // a click on a chord (of the progression, or of "chords you played") plays it once and lights its keys
     const c = audio(), t = c.currentTime + 0.02;
     item.midis.forEach((m) => FretlineAudio.note(c, { midi: m, t, dur: 1.1, level: 0.12 }));
-    setLit(item.midis); setTimeout(() => { if (!progPlay) setLit([]); }, 1200);
+    setLit(item.midis); clearTimeout(auditionTimer);   // clicking another chord keeps its keys lit for its own full time
+    auditionTimer = setTimeout(() => { if (!progPlay) setLit([]); }, 1200);
   }
 
   // ---- reading the progression with the Harmony Map ----
