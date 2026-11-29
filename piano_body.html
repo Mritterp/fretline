@@ -602,7 +602,7 @@ main { max-width: 1300px; margin: 0 auto; padding: 14px 16px 30px; }
   }
   function drawHistory() {
     const h = $("history"); h.hidden = !historyList.length;
-    h.innerHTML = '<span class="h-label">Chords you played</span>' + historyList.map((h, i) => `<button type="button" class="chip" data-i="${i}" title="Click to hear this chord">${h.label}${center.pc === null ? "" : `<span class="rn">${numeral(h.c)}</span>`}</button>`).join("");
+    h.innerHTML = '<span class="h-label">Chords you played</span>' + historyList.map((h, i) => `<button type="button" class="chip" data-i="${i}" title="Click to hear this chord">${h.label}${center.pc === null ? "" : `<span class="rn">${numeral(h.c)}</span>`}</button>`).reverse().join("");   // newest first, next to the label; older ones move right
   }
   $("history").addEventListener("click", (e) => {   // a chip plays its chord back
     const chip = e.target.closest(".chip"); if (chip && historyList[+chip.dataset.i]) auditionItem(historyList[+chip.dataset.i]);
