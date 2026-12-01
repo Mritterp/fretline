@@ -234,6 +234,8 @@ button.btn {
 .btn-outline:hover { background: var(--linen-hover); }
 .btn-outline:disabled { opacity: 0.4; cursor: default; }
 .btn-outline:disabled:hover { background: transparent; }
+#tap-tempo-btn { touch-action: manipulation; user-select: none; -webkit-user-select: none; }   /* quick taps on a phone must not zoom or select */
+#tap-tempo-btn:active { background: var(--bark); color: var(--parchment); }   /* each tap shows */
 
 .session-counter {
   display: flex;
@@ -659,6 +661,8 @@ button.mode-chip.active:hover { color: var(--parchment); }
             <span class="tempo-value"><span id="tempo-value">70</span><span class="unit">bpm</span></span>
           </div>
           <input type="range" id="tempo-range" min="40" max="168" value="70" step="1">
+          <button type="button" class="btn btn-outline" id="tap-tempo-btn" style="margin-top:6px;">Tap tempo</button>
+          <p class="hint" id="tap-tempo-hint" aria-live="polite">Tap along with a beat to set the tempo.</p>
           <label class="checkbox-row" style="margin-top:8px;">
             <input type="checkbox" id="metronome-during-playback" checked>
             Metronome during playback
@@ -2998,6 +3002,27 @@ button.mode-chip.active:hover { color: var(--parchment); }
     retuneMetronome();
   });
   timeSelect.addEventListener("change", retuneMetronome);
+
+  // Tap tempo: tap the button in time and the tempo follows, from the average gap between the last few taps. A pause starts a new count.
+  const tapBtn = document.getElementById("tap-tempo-btn"), tapHint = document.getElementById("tap-tempo-hint");
+  const TAP_RESET_MS = 2000, TAP_KEEP = 6;   // the pause that starts over (the slowest tempo, 40 bpm, is 1.5 s a beat), and how many taps are averaged (6 taps = 5 gaps)
+  let taps = [], tapIdleTimer = null;
+  function tapTempo(now) {
+    if (taps.length && now - taps[taps.length - 1] > TAP_RESET_MS) taps = [];
+    taps.push(now);
+    if (taps.length > TAP_KEEP) taps.shift();
+    clearTimeout(tapIdleTimer);
+    tapIdleTimer = setTimeout(() => { taps = []; }, TAP_RESET_MS);
+    if (taps.length < 2) { tapHint.textContent = "Keep tapping on the beat…"; return; }
+    const raw = Math.round(60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1)));
+    const lo = +tempoRange.min, hi = +tempoRange.max, bpm = Math.min(hi, Math.max(lo, raw));
+    tempoRange.value = String(bpm);
+    tempoRange.dispatchEvent(new Event("input"));   // the same path as dragging the slider: the readout, the header and a running metronome follow
+    tapHint.textContent = bpm === raw ? bpm + " bpm, from your last " + taps.length + " taps." : "You tapped " + raw + " bpm. The tempo runs from " + lo + " to " + hi + ", so it is set to " + bpm + ".";
+  }
+  // timed on the press, not the release, so the taps are as even as your hand is
+  tapBtn.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" && e.button !== 0) return; tapTempo(e.timeStamp); });
+  tapBtn.addEventListener("click", (e) => { if (e.detail === 0) tapTempo(e.timeStamp); });   // pressed from the keyboard (Enter), which sends no pointer event
 
   // Volume, tone and the loudness EQ are set in the Playback panel at the end of the tab row (fl-audio.js), shared by every
   // page; the volume reaches already-sounding notes too, through masterGainNode (see ensureAudioCtx()).
